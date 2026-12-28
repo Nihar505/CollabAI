@@ -80,18 +80,33 @@ app.mount("/ws", collab_asgi_app)
 
 @app.on_event("startup")
 async def startup_event():
-    # 1. Verify database connection and initialize schema for fresh databases
+    # Diagnose Neon DNS without exposing database credentials
+    from urllib.parse import urlparse
+    db_host = urlparse(settings.DATABASE_URL).hostname
+    print(f"DIAGNOSTIC: Database hostname: {db_host}")
+    try:
+        dns_result = socket.getaddrinfo(
+            db_host,
+            5432,
+            family=socket.AF_INET,
+            type=socket.SOCK_STREAM,
+        )
+        print(f"DIAGNOSTIC: IPv4 DNS resolution successful: {dns_result}")
+    except Exception as dns_error:
+        print(f"DIAGNOSTIC: IPv4 DNS resolution failed: {type(dns_error).__name__}: {dns_error}")
+        raise
+
+    # Verify database connection and initialize schema
     try:
         async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
             await conn.run_sync(Base.metadata.create_all)
-            db_host = settings.DATABASE_URL.split("@")[-1].split("/")[0] if "@" in settings.DATABASE_URL else "unknown"
             print(f"Database connected and schema verified! Host: {db_host}")
     except Exception as e:
         print(f"CRITICAL: Database connection failed during startup: {e}")
         sys.exit(1)
-        
-    # 2. Start WebsocketServer background task group (non-blocking)
+
+    # Start WebSocket background task
     import asyncio
     asyncio.create_task(websocket_server.start())
     print("WebSocket Real-time Sync Server ready.")
