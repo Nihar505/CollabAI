@@ -1,13 +1,14 @@
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.config import settings
 from app.core.deps import get_current_user
 from app.models.models import User
 
 router = APIRouter(prefix="/ai", tags=["AI Commands"])
 
-DEFAULT_GROQ_MODEL = "llama3-8b-8192"
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_GEMINI_MODEL = "gemini-2.0-flash-lite"
+
 
 def build_prompt(instruction: str, selectionText: str, documentText: str) -> str:
     return "\n".join([
@@ -33,9 +34,10 @@ def build_prompt(instruction: str, selectionText: str, documentText: str) -> str
         "RESPONSE:",
     ])
 
+
 def build_autocomplete_prompt(document_text: str) -> str:
     return "\n".join([
-        "You are an AI writing assistant providing \"ghost text\" autocomplete.",
+        'You are an AI writing assistant providing "ghost text" autocomplete.',
         "Given the text below, suggest the next few words or the rest of the current phrase.",
         "",
         "RULES:",
@@ -51,7 +53,9 @@ def build_autocomplete_prompt(document_text: str) -> str:
         "COMPLETION:",
     ])
 
-async def call_llm(prompt: str, max_tokens: int = 1024, temperature: float = 0.5) -> str:
+
+async def call_llm(prompt: str, max_tokens: int = 1024, temperature: float = 0.5) -> tuple[str, str]:
+    """Call Groq (primary) with fallback to Gemini. Returns (output_text, model_used)."""
     # 1. Prefer Groq (primary)
     if settings.GROQ_API_KEY:
         try:
@@ -59,13 +63,13 @@ async def call_llm(prompt: str, max_tokens: int = 1024, temperature: float = 0.5
             url = "https://api.groq.com/openai/v1/chat/completions"
             headers = {
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {settings.GROQ_API_KEY}"
+                "Authorization": f"Bearer {settings.GROQ_API_KEY}",
             }
             payload = {
                 "model": model,
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": temperature,
-                "max_tokens": max_tokens
+                "max_tokens": max_tokens,
             }
 
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -74,14 +78,13 @@ async def call_llm(prompt: str, max_tokens: int = 1024, temperature: float = 0.5
                     raise Exception(f"Groq returned status {response.status_code}: {response.text}")
 
                 data = response.json()
-                return data["choices"][0]["message"]["content"].strip()
+                return data["choices"][0]["message"]["content"].strip(), model
         except Exception as e:
             print(f"[GROQ ERROR] {e}")
-            # Fall back to Gemini if configured, else raise
             if not settings.GEMINI_API_KEY:
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=f"Groq generation failed: {str(e)}"
+                    detail=f"Groq generation failed: {str(e)}",
                 )
 
     # 2. Fall back to Google Gemini (secondary)
@@ -99,52 +102,53 @@ async def call_llm(prompt: str, max_tokens: int = 1024, temperature: float = 0.5
 
             response = await model.generate_content_async(
                 prompt,
-                generation_config=generation_config
+                generation_config=generation_config,
             )
-            return response.text.strip()
+            return response.text.strip(), model_name
         except Exception as e:
             print(f"[GEMINI ERROR] {e}")
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Gemini generation failed: {str(e)}"
+                detail=f"Gemini generation failed: {str(e)}",
             )
 
     # 3. Neither key is configured
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="AI assistant is not configured. Please add GROQ_API_KEY or GEMINI_API_KEY to your backend .env file."
+        detail="AI assistant is not configured. Please add GROQ_API_KEY or GEMINI_API_KEY to your backend .env file.",
     )
+
 
 @router.post("/command")
 async def ai_command(
     body: dict,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
     instruction = body.get("instruction", "").strip()[:2000]
     selectionText = body.get("selectionText", "").strip()
     documentText = body.get("documentText", "").strip()[:20000]
-    
+
     if not instruction:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="instruction is required"
+            detail="instruction is required",
         )
-        
+
     prompt = build_prompt(instruction, selectionText, documentText)
-    output = await call_llm(prompt, max_tokens=1024, temperature=0.5)
-    
-    model_used = settings.GEMINI_MODEL if settings.GEMINI_API_KEY else settings.AI_MODEL
+    output, model_used = await call_llm(prompt, max_tokens=1024, temperature=0.5)
+
     return {"output": output, "model": model_used}
+
 
 @router.post("/autocomplete")
 async def ai_autocomplete(
     body: dict,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
     documentText = body.get("documentText", "").strip()[-2000:]
     if not documentText:
         return {"output": ""}
-        
+
     prompt = build_autocomplete_prompt(documentText)
-    output = await call_llm(prompt, max_tokens=64, temperature=0.1)
+    output, _ = await call_llm(prompt, max_tokens=64, temperature=0.1)
     return {"output": output}

@@ -1,46 +1,65 @@
-import contextlib
+from urllib.parse import parse_qs, urlparse, urlunparse
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import declarative_base
 from app.core.config import settings
 
-# In SQLAlchemy, asyncpg requires the postgresql+asyncpg:// prefix
-from urllib.parse import urlparse, urlunparse
-from app.core.config import settings
+LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres", "db"}
 
-# In SQLAlchemy, asyncpg requires the postgresql+asyncpg:// prefix and doesn't support query parameters like sslmode in the URL.
-def get_async_db_url(url: str) -> str:
+
+def get_async_db_url_and_connect_args(url: str) -> tuple[str, dict]:
+    """Convert a PostgreSQL URL to postgresql+asyncpg:// and resolve connect_args.
+
+    asyncpg rejects query params like sslmode in the URL, so strip query params
+    and pass the resolved ssl setting (and pooler options) via connect_args.
+    """
     parsed = urlparse(url)
-    scheme = "postgresql+asyncpg"
-    
-    # Strip all query string parameters from URL to avoid asyncpg connect keyword errors
-    return urlunparse((
-        scheme,
+    query_params = parse_qs(parsed.query)
+    sslmode = (query_params.get("sslmode", [""])[0] or "").lower()
+    host = (parsed.hostname or "").lower()
+
+    if sslmode in {"disable", "false", "0"}:
+        ssl_arg: object = False
+    elif sslmode in {"require", "verify-ca", "verify-full", "true", "1"}:
+        ssl_arg = "require" if sslmode == "require" else True
+    elif host in LOCAL_DB_HOSTS:
+        ssl_arg = False
+    else:
+        # Remote managed Postgres providers (e.g., Neon) require TLS by default.
+        ssl_arg = True
+
+    connect_args: dict = {
+        "ssl": ssl_arg,
+        "command_timeout": 30,
+        "timeout": 30,
+    }
+    if "-pooler." in host:
+        connect_args["statement_cache_size"] = 0
+
+    clean_url = urlunparse((
+        "postgresql+asyncpg",
         parsed.netloc,
         parsed.path,
         "",  # params
         "",  # query
-        ""   # fragment
+        "",  # fragment
     ))
+    return clean_url, connect_args
 
-db_url = get_async_db_url(settings.DATABASE_URL)
+
+def get_async_db_url_and_ssl(url: str) -> tuple[str, object]:
+    clean_url, connect_args = get_async_db_url_and_connect_args(url)
+    return clean_url, connect_args["ssl"]
+
+
+db_url, db_connect_args = get_async_db_url_and_connect_args(settings.DATABASE_URL)
 
 engine = create_async_engine(
     db_url,
-    # t2.micro has 1 GB RAM — keep pool small to avoid OOM.
-    # NeonDB handled large pools fine; RDS on t2.micro cannot.
     pool_size=5,
     max_overflow=2,
-    pool_recycle=1800,   # Recycle every 30 min (RDS drops idle connections at 1h)
+    pool_recycle=1800,
     pool_pre_ping=True,
-    connect_args={
-        # 'require' = encrypted but skip cert verification.
-        # ssl=True would verify the cert chain, which fails because RDS uses
-        # AWS's private CA (not in Python's default trust store).
-        # NeonDB uses a public CA so ssl=True works there.
-        "ssl": "require",
-        "command_timeout": 30,
-        "timeout": 30
-    }
+    connect_args=db_connect_args,
 )
 
 AsyncSessionLocal = async_sessionmaker(
@@ -48,10 +67,11 @@ AsyncSessionLocal = async_sessionmaker(
     class_=AsyncSession,
     expire_on_commit=False,
     autocommit=False,
-    autoflush=False
+    autoflush=False,
 )
 
 Base = declarative_base()
+
 
 async def get_db():
     async with AsyncSessionLocal() as session:

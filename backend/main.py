@@ -8,7 +8,8 @@ from sqlalchemy import text
 
 # Load dot env first before any other imports
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import engine, Base
+import app.models.models  # noqa: F401 — register ORM models on Base.metadata
 from app.routers import auth, documents, ai, health
 from app.websocket.collab import collab_asgi_app, websocket_server
 from app.middleware.error_handler import (
@@ -79,12 +80,13 @@ app.mount("/ws", collab_asgi_app)
 
 @app.on_event("startup")
 async def startup_event():
-    # 1. Verify database connection
+    # 1. Verify database connection and initialize schema for fresh databases
     try:
-        async with engine.connect() as conn:
+        async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
+            await conn.run_sync(Base.metadata.create_all)
             db_host = settings.DATABASE_URL.split("@")[-1].split("/")[0] if "@" in settings.DATABASE_URL else "unknown"
-            print(f"Database connected successfully! Host: {db_host}")
+            print(f"Database connected and schema verified! Host: {db_host}")
     except Exception as e:
         print(f"CRITICAL: Database connection failed during startup: {e}")
         sys.exit(1)

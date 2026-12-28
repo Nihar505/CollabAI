@@ -1,8 +1,7 @@
-
 <div align="center">
 
 # ✍️ CollabAI
-<h2 align="center">  🌐 Live Demo   Website: https://collabai-nine.vercel.app/ </p>
+<h2 align="center">🌐 Live Demo Website: https://collabai-nine.vercel.app/</h2>
 # Real-Time Collaborative Document Editor with AI
 
 **Write together. Think together. Ship together.**
@@ -14,24 +13,22 @@
 [![Next.js](https://img.shields.io/badge/Next.js_16-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![Python](https://img.shields.io/badge/Python_FastAPI-3776AB?style=flat-square&logo=python&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Yjs CRDT](https://img.shields.io/badge/Yjs-CRDT_Sync-orange?style=flat-square)](https://yjs.dev/)
-[![PostgreSQL](https://img.shields.io/badge/AWS_RDS-PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)](https://aws.amazon.com/rds/)
-[![AWS S3](https://img.shields.io/badge/AWS_S3-Storage-FF9900?style=flat-square&logo=amazons3&logoColor=white)](https://aws.amazon.com/s3/)
-[![AWS EC2](https://img.shields.io/badge/AWS_EC2-Compute-FF9900?style=flat-square&logo=amazonec2&logoColor=white)](https://aws.amazon.com/ec2/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon_Free_Tier-336791?style=flat-square&logo=postgresql&logoColor=white)](https://neon.tech/)
+[![Render](https://img.shields.io/badge/Render-Web_Service-46E3B7?style=flat-square&logo=render&logoColor=black)](https://render.com/)
+[![Vercel](https://img.shields.io/badge/Vercel-Hobby-black?style=flat-square&logo=vercel)](https://vercel.com/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 
 </div>
 
 ---
 
-
 ## 🎯 What Is CollabAI?
 
-**CollabAI** is a full-stack, production-grade collaborative document editor — think Google Docs, but built from scratch with a modern Python backend and AI baked in from day one.
+**CollabAI** is a full-stack collaborative document editor — think Google Docs, built with a Python FastAPI backend, Next.js frontend, Yjs CRDT real-time sync, and built-in AI assistance.
 
-Multiple users can edit the **same document simultaneously** in real time, with zero conflicts. Changes appear instantly across all connected devices, even if two people type at the exact same character position — because it uses **CRDT mathematics** to resolve every possible conflict automatically.
+Multiple users can edit the **same document simultaneously** in real time, with zero conflicts. Changes appear instantly across connected devices because it uses **CRDT mathematics (Yjs)** to merge concurrent edits automatically.
 
 > **Built by [Pravesh Jain](https://github.com/praveshjainnn)** · Full-stack project · Open Source · MIT License
-
 
 <h2>Home Page</h2>
 <p align="center">
@@ -51,98 +48,53 @@ Multiple users can edit the **same document simultaneously** in real time, with 
 ---
 ![CollabAI Architecture](https://github.com/praveshjainnn/CollabAI/blob/main/collab_editor_architecture_lime_cream.svg?raw=true)
 
-
 ## ✨ Key Features
 
-### 🔄 Real-Time Collaboration (The Hard Part)
-- **Zero-conflict syncing** — two people can edit the same word simultaneously, and both changes will merge correctly. Every time.
-- **Live cursors** — see exactly where your teammates are typing, with their name and color
-- **Presence bar** — real-time list of who's online in the document right now
-- **Offline support** — edit without internet; changes sync automatically when reconnected
+### 🔄 Real-Time Collaboration
+- **Zero-conflict syncing** via Yjs CRDTs and `pycrdt-websocket`
+- **Live cursors** with teammate names and colors
+- **Presence bar** showing online collaborators
+- **Offline support** via `y-indexeddb` with automatic sync on reconnect
 
 ### 🤖 Built-In AI Assistant
 - Type **`/`** anywhere in the document to open the command menu
 - **AI commands**: Summarize, Refine, Continue Writing, Brainstorm, Fix Grammar
-- Powered by **Google Gemini**, **Groq (Llama 3.3)**, or your **local Ollama** models
-- Automatic fallback: Gemini → Groq → Ollama (local) — always has a brain
+- Powered by **Groq (Llama 3.3)** as primary LLM with **Google Gemini** fallback
 
 ### 📝 Professional Editor
 - **Rich formatting**: Bold, italic, headings (H1–H3), lists, task lists, blockquotes, tables, code blocks with syntax highlighting
-- **Slash commands**: `/h1`, `/table`, `/code`, `/ai-summarize` — keyboard-first workflow
-- **Comments**: Highlight text, add threaded comments, resolve them
-- **Revision history**: Browse and restore any previous version of the document
-- **Export**: Download as **PDF** or **Microsoft Word (.docx)**
+- **Slash commands**: `/h1`, `/table`, `/code`, `/ai-summarize`
+- **Comments**: Highlight text, add comments, resolve them
+- **Revision history**: Browse and restore any previous version
+- **Export**: Download directly as **PDF** or **Microsoft Word (.docx)** (streamed from backend, no external object storage required)
 
 ### 🔐 Secure by Design
-- JWT authentication with bcrypt password hashing
+- JWT authentication (`Authorization: Bearer` + HTTP-only cookie) with bcrypt password hashing
 - Role-based access: **Owner**, **Editor**, **Viewer**
 - Shareable invite links with expiry
 
-
-
-
-### Why CRDTs? (Not Operational Transformation)
-
-Most collaborative editors use **Operational Transformation (OT)** — which requires a central server to sequence every operation. If the server goes down, editing stops.
-
-CollabAI uses **Conflict-free Replicated Data Types (Yjs)** — a peer-to-peer math model where:
-- Every client holds the full document state
-- Edits are **commutative** — order doesn't matter, the result is always the same
-- **No central coordinator needed** — the server is just a relay
-- Works **offline** — sync when back online
-
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Tech Stack & Free-Tier Hosting
 
-| Layer | Technology | Why |
+| Layer | Technology | Hosting (Free Tier) |
 |:---|:---|:---|
-| **Frontend** | Next.js 16, TypeScript, Tailwind CSS | SSR, type safety, fast styling |
-| **Editor** | Tiptap v3 (ProseMirror) | Extensible, headless rich-text engine |
-| **Real-time Sync** | Yjs + y-websocket | Industry-standard CRDT library |
-| **Backend** | Python FastAPI + asyncpg | Async Python, fast, OpenAPI auto-docs |
-| **CRDT Server** | pycrdt-websocket | Python-native Yjs WebSocket server |
-| **Database** | AWS RDS db.t3.micro (PostgreSQL 16) | Managed, always-on, VPC-isolated |
-| **Auth** | JWT + python-jose + bcrypt | Stateless, secure |
-| **AI** | Groq SDK + Google Gemini SDK | Fast inference + powerful models |
-| **Local AI** | Ollama | Free local fallback (llama3.2, mistral) |
-| **Export** | html2pdf.js + python-docx | Browser PDF, backend DOCX |
-| **File Storage** | AWS S3 + Presigned URLs | Scalable exports, no EC2 bandwidth cost |
-| **Deployment** | Docker + AWS EC2 t3.micro | Production-grade, reproducible |
-| **CI/CD** | GitHub Actions | Auto-deploy on push to `main` |
+| **Frontend** | Next.js 16, TypeScript, Tailwind CSS, Tiptap v3 | Vercel Hobby |
+| **Real-time Sync** | Yjs + `y-websocket` + `pycrdt-websocket` | Render Web Service |
+| **Backend** | Python FastAPI + SQLAlchemy Async + `asyncpg` | Render Web Service |
+| **Database** | PostgreSQL 16 (5 tables, auto-initialized on startup) | Neon Free PostgreSQL (or Docker locally) |
+| **Auth** | JWT (`python-jose`) + `bcrypt` | Built-in |
+| **AI** | Groq API (primary) + Google Gemini API (fallback) | Free-tier API keys |
+| **Export** | `html2pdf.js` (browser PDF) + `python-docx` (direct DOCX stream) | Built-in |
 
 ---
 
-## ☁️ AWS Infrastructure
-
-CollabAI is deployed entirely on **AWS Free Tier** services in `eu-north-1` (Stockholm).
-
-<p align="center">
-  <img src="images/mermaid-ai-diagram-2026-09-10-154134.png" width="700" alt="CollabAI AWS Architecture">
-</p>
-
-
-| Service | Tier | Role |
-|---|---|---|
-| **EC2 t3.micro** | Free (750 hrs/month) | Runs Docker container with FastAPI backend |
-| **RDS db.t3.micro** | Free (750 hrs/month) | PostgreSQL database (5 tables) |
-| **S3** | Free (5 GB / 2000 PUTs) | DOCX export storage via presigned URLs |
-| **IAM** | Always free | Least-privilege access control |
-
-### Key Design Decisions
-- **Presigned URLs**: DOCX exports upload to S3 and return a time-limited URL — EC2 never streams the file, saving bandwidth and CPU
-- **Connection pooling**: `pool_size=5` on t3.micro (1GB RAM) — keeps memory usage under 100MB for DB connections
-- **`ssl='require'`**: RDS uses AWS private CA (not in Python's default trust store) — `ssl=True` would fail cert verification
-- **Security groups**: RDS only reachable from EC2 and local dev IP — S3 access only via signed requests
-
----
-
-## 🚀 Quick Start (Run Locally in 5 Minutes)
+## 🚀 Quick Start (Run Locally)
 
 ### Prerequisites
+- **Docker Desktop** (for local PostgreSQL)
 - **Python 3.11+**
-- **Node.js v18+**
-- **Git**
+- **Node.js 20+**
 
 ### 1. Clone the Repo
 ```bash
@@ -150,67 +102,47 @@ git clone https://github.com/praveshjainnn/CollabAI.git
 cd CollabAI
 ```
 
-### 2. Start the Backend
+### 2. Start Local PostgreSQL
+```bash
+docker compose up -d postgres
+```
+
+### 3. Start the Backend
 ```bash
 cd backend
+python -m venv .venv
+.venv\Scripts\activate         # Windows
+# source .venv/bin/activate    # Mac/Linux
 
-# Create virtual environment
-python -m venv venv
-venv\Scripts\activate        # Windows
-# source venv/bin/activate   # Mac/Linux
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Configure environment
-# Edit .env and add your API keys (see .env for instructions)
-
-# Run the server
+copy .env.example .env         # Windows (or: cp .env.example .env)
 uvicorn main:app --reload --port 4000
 ```
-Backend runs at `http://localhost:4000` — API docs at `http://localhost:4000/docs`
+On startup, the backend automatically verifies the database connection and creates all required tables on a fresh database.
+- API: `http://localhost:4000`
+- Health: `http://localhost:4000/health`
+- Docs: `http://localhost:4000/docs`
 
-### 3. Start the Frontend
+### 4. Start the Frontend
 ```bash
 # In a new terminal
 cd frontend
 npm install
+copy .env.example .env.local   # Windows (or: cp .env.example .env.local)
 npm run dev
 ```
-Frontend runs at `http://localhost:3000`
+- App: `http://localhost:3000`
 
-### 4. Open the App
-Visit **[http://localhost:3000](http://localhost:3000)**, register an account, and start collaborating!
-
----
-
-## 🤖 AI Setup (Optional but Recommended)
-
-Edit `backend/.env` and add **at least one** of these:
-
+### Optional: Add AI Keys
+Edit `backend/.env` and configure at least one:
 ```env
-# Option 1: Google Gemini (free tier at aistudio.google.com)
-GEMINI_API_KEY=AIza...
-GEMINI_MODEL=gemini-1.5-flash
-
-# Option 2: Groq — free, blazing fast (console.groq.com)
 GROQ_API_KEY=gsk_...
+AI_MODEL=llama-3.3-70b-versatile
 
-# Option 3: Local Ollama — no key needed (ollama.ai)
-# Just install Ollama and run: ollama pull llama3.2
-OLLAMA_MODEL=llama3.2
+GEMINI_API_KEY=AIza...
+GEMINI_MODEL=gemini-2.0-flash-lite
 ```
-
-> Without any key, the app works fully — only the AI slash commands (`/summarize`, `/refine`, etc.) will be disabled.
-
-
-
-This starts:
-- **Nginx** reverse proxy (port 80/443 with SSL)
-- **FastAPI backend** (internal port 4000)
-- **Next.js frontend** (internal port 3000)
-
-CI/CD via GitHub Actions auto-deploys to EC2 on every push to `main`.
+Without API keys, the entire app still works — AI endpoints return HTTP `503` with a clear configuration message.
 
 ---
 
@@ -219,6 +151,7 @@ CI/CD via GitHub Actions auto-deploys to EC2 on every push to `main`.
 ```
 CollabAI/
 ├── frontend/                  # Next.js application
+│   ├── .env.example
 │   └── src/
 │       ├── app/               # Pages (landing, login, register, dashboard, editor)
 │       ├── components/        # Editor, toolbar, modals, sidebar components
@@ -226,18 +159,18 @@ CollabAI/
 │       └── lib/               # API client (axios)
 │
 ├── backend/                   # Python FastAPI application
-│   ├── main.py                # App entry point, CORS, router registration
+│   ├── .env.example
+│   ├── main.py                # App entry point, CORS, DB schema init, WS mount
 │   └── app/
 │       ├── routers/           # auth.py, documents.py, ai.py, health.py
 │       ├── models/            # SQLAlchemy ORM models
 │       ├── schemas/           # Pydantic request/response schemas
-│       ├── core/              # Config, DB engine, JWT deps
+│       ├── core/              # Config, DB engine (conditional SSL), JWT deps, DOCX generator
 │       ├── middleware/        # Global error handlers
 │       └── websocket/         # pycrdt-websocket CRDT sync server
 │
-├── docker-compose.yml         # Full-stack container orchestration
-├── nginx.conf                 # Reverse proxy + SSL config
-└── .github/workflows/         # CI/CD auto-deploy pipeline
+├── docker-compose.yml         # Local PostgreSQL (+ optional full stack profile)
+└── render.yaml                # Render Blueprint for backend deployment
 ```
 
 ---
@@ -247,33 +180,9 @@ CollabAI/
 Pull requests are welcome! For major changes, open an issue first.
 
 ```bash
-# Fork → Clone → Create a branch
-git checkout -b feature/your-feature
-
-# Make changes, then
-git commit -m "feat: your feature description"
-git push origin feature/your-feature
-# Open a Pull Request
+# Fork → Clone → Create a branch → Commit → Open a PR
 ```
-
----
 
 ## 📄 License
 
-MIT License — free to use, modify, and distribute.
-
----
-
-<div align="center">
-
-**Built with ❤️ by [Pravesh Jain](https://github.com/praveshjainnn)**
-
-[![GitHub](https://img.shields.io/badge/GitHub-praveshjainnn-black?style=flat-square&logo=github)](https://github.com/praveshjainnn)
-[![CollabAI Repo](https://img.shields.io/badge/Repo-CollabAI-e3f988?style=flat-square&logo=github)](https://github.com/praveshjainnn/CollabAI)
-
-*If this project helped you, please consider giving it a ⭐*
-
-</div>
-=======
-# CollabAI
-
+MIT License — see [LICENSE](LICENSE).

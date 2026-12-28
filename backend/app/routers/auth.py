@@ -20,7 +20,7 @@ USER_COLORS = [
 def get_auth_cookie_options(secure: bool = False):
     return {
         "httponly": True,
-        "samesite": "lax",
+        "samesite": "none" if secure else "lax",
         "secure": secure,
         "path": "/",
         "max_age": 7 * 24 * 60 * 60  # 7 days in seconds
@@ -108,10 +108,11 @@ async def me(current_user: User = Depends(get_current_user)):
 
 @router.post("/logout")
 async def logout(response: Response):
+    secure = is_secure_cookie()
     response.delete_cookie(
         settings.AUTH_COOKIE_NAME,
         path="/",
-        secure=is_secure_cookie(),
-        samesite="lax"
+        secure=secure,
+        samesite="none" if secure else "lax"
     )
     return {"success": True}

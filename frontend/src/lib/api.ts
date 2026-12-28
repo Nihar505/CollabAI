@@ -47,4 +47,4 @@ api.interceptors.response.use(
   }
 );
 
-export { WS_URL };
+export { API_URL, WS_URL };

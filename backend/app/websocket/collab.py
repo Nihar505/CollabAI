@@ -47,10 +47,9 @@ async def hydrate_room_from_db(doc_id: str, room: YRoom):
     print(f"[WS] Hydrating doc {doc_id} from database...")
     async with AsyncSessionLocal() as db:
         try:
-            stmt = f"SELECT content FROM documents WHERE id = '{doc_id}' LIMIT 1"
-            # Using raw SQL or standard query for quick retrieve
             from sqlalchemy import text
-            result = await db.execute(text(stmt))
+            stmt = text("SELECT content FROM documents WHERE id = :doc_id LIMIT 1")
+            result = await db.execute(stmt, {"doc_id": doc_id})
             row = result.first()
             if row and row[0]:
                 content_bytes = row[0]
@@ -87,7 +86,7 @@ async def save_room_to_db(doc_id: str, room: YRoom, reason: str = "autosave"):
             # Find an active user in room to associate as last saver
             active_user_id = None
             # Extract from awareness state if possible, or use creator
-            for client_id, state in room.awareness.states.items():
+            for client_id, state in (getattr(room.awareness, 'states', {}) or {}).items():
                 user_state = state.get("user")
                 if user_state and user_state.get("id"):
                     active_user_id = user_state["id"]
@@ -131,7 +130,7 @@ def trigger_autosave(doc_id: str, room: YRoom):
 
 class CustomWebsocketServer(WebsocketServer):
     async def get_room(self, name: str) -> YRoom:
-        clean_name = name.lstrip("/")
+        clean_name = name.lstrip("/").removeprefix("ws/")
         room_exists = clean_name in self.rooms.keys()
         
         room = await super().get_room(clean_name)
@@ -241,7 +240,7 @@ async def on_connect(message: Dict[str, Any], scope: Dict[str, Any]) -> bool:
 
 async def on_disconnect(scope: Dict[str, Any]):
     user_name = scope.get("user_name", "Unknown")
-    doc_id = scope.get("path", "").lstrip("/")
+    doc_id = scope.get("path", "").lstrip("/").removeprefix("ws/")
     print(f"[WS DISCONNECTED] User={user_name} doc={doc_id}")
     
     # Save room state on last client disconnect

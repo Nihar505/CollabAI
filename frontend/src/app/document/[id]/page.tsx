@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { api, WS_URL } from '@/lib/api';
+import { api, API_URL, WS_URL } from '@/lib/api';
 import { useEditor, EditorContent } from '@tiptap/react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
@@ -351,16 +351,17 @@ export default function DocumentPage() {
         toast.success('PDF downloaded smoothly!');
       } else {
         // Handle DOCX export via backend.
-        // The backend returns one of two shapes depending on whether S3 is configured:
-        //   Shape A (S3):      { download_url: string, filename: string, expires_in: number }
-        //   Shape B (fallback): binary arraybuffer  ←  original behaviour
-        //
-        // We probe the Content-Type header first to decide which path to take.
+        const authToken = token || (typeof window !== 'undefined' ? localStorage.getItem('collabai_token') : null);
+        const exportHeaders: HeadersInit = { 'Content-Type': 'application/json' };
+        if (authToken) {
+          exportHeaders.Authorization = `Bearer ${authToken}`;
+        }
+
         const rawResponse = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL || ''}/documents/${docId}/export`,
+          `${API_URL}/api/documents/${docId}/export`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: exportHeaders,
             body: JSON.stringify({ html: editor.getHTML(), title: title || 'document' }),
             credentials: 'include',
           }
@@ -373,8 +374,6 @@ export default function DocumentPage() {
         const contentType = rawResponse.headers.get('Content-Type') || '';
 
         if (contentType.includes('application/json')) {
-          // Shape A: S3 presigned URL — download directly from S3
-          // The file travels S3 → Browser without touching EC2 again.
           const data = await rawResponse.json();
           const anchor = window.document.createElement('a');
           anchor.href = data.download_url;
@@ -383,8 +382,7 @@ export default function DocumentPage() {
           anchor.click();
           anchor.remove();
         } else {
-          // Shape B: binary blob from FastAPI (S3 not configured)
-          // Original behaviour — keeps working without AWS creds.
+          // Stream binary DOCX blob from backend.
           const buffer = await rawResponse.arrayBuffer();
           const url = window.URL.createObjectURL(
             new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })

@@ -2,12 +2,15 @@ services:
   - type: web
     name: collabai-backend
     runtime: python
+    plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PYTHON_VERSION
+        value: "3.12.8"
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
@@ -17,19 +20,9 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-3.5-flash-lite
+        value: gemini-2.0-flash-lite
       - key: GROQ_API_KEY
         sync: false
       - key: AI_MODEL
-        value: llama3-8b-8192
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-      - key: AWS_REGION
-        value: eu-north-1
-      - key: AWS_S3_BUCKET
-        value: collabai-exports-praveshjainn
-      - key: AWS_S3_EXPORT_URL_EXPIRE_SECONDS
-        value: "3600"
+        value: llama-3.3-70b-versatile
     healthCheckPath: /health
