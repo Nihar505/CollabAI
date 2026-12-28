@@ -1,8 +1,20 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import * as Y from 'yjs';
-import { X, MessageSquare, Trash2, CheckCircle, User, Clock, MessageCircle } from 'lucide-react';
+import type { WebsocketProvider } from 'y-websocket';
+import type { IndexeddbPersistence } from 'y-indexeddb';
+import {
+  X,
+  MessageSquare,
+  Trash2,
+  CheckCircle,
+  Clock,
+  MessageCircle,
+  AlertCircle,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Editor } from '@tiptap/react';
 
@@ -17,31 +29,144 @@ interface Comment {
 }
 
 interface CommentsSidebarProps {
-  ydoc: Y.Doc;
+  ydoc: Y.Doc | null;
+  provider?: WebsocketProvider | null;
+  persistence?: IndexeddbPersistence | null;
+  syncStatus?: 'connecting' | 'connected' | 'disconnected';
   editor: Editor | null;
   onClose: () => void;
   currentUserId: string;
 }
 
-export const CommentsSidebar = ({ ydoc, editor, onClose, currentUserId }: CommentsSidebarProps) => {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const commentsMap = ydoc.getMap<Comment>('comments');
+const SYNC_TIMEOUT_MS = 8000;
 
-  const updateComments = useCallback(() => {
-    const items: Comment[] = [];
-    commentsMap.forEach((val) => {
-      items.push(val);
-    });
-    setComments(items.sort((a, b) => b.createdAt - a.createdAt));
-  }, [commentsMap]);
+export const CommentsSidebar = ({
+  ydoc,
+  provider,
+  persistence,
+  syncStatus,
+  editor,
+  onClose,
+  currentUserId,
+}: CommentsSidebarProps) => {
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const readComments = useCallback((doc: Y.Doc): boolean => {
+    try {
+      const commentsMap = doc.getMap<Comment>('comments');
+      const items: Comment[] = [];
+      commentsMap.forEach((val) => {
+        if (val && typeof val === 'object') {
+          items.push(val);
+        }
+      });
+      setComments(items.sort((a, b) => b.createdAt - a.createdAt));
+      return true;
+    } catch {
+      setError("We couldn't read comments for this document. Try again.");
+      setIsLoading(false);
+      return false;
+    }
+  }, []);
 
   useEffect(() => {
-    updateComments();
-    commentsMap.observe(updateComments);
-    return () => commentsMap.unobserve(updateComments);
-  }, [commentsMap, updateComments]);
+    if (!ydoc) {
+      const timer = setTimeout(() => {
+        setError('Comments are taking longer than expected to load. Please try again.');
+        setIsLoading(false);
+      }, SYNC_TIMEOUT_MS);
+      return () => clearTimeout(timer);
+    }
+
+    const commentsMap = ydoc.getMap<Comment>('comments');
+    let settled = false;
+
+    const handleMapChange = () => {
+      readComments(ydoc);
+    };
+
+    const finishLoading = () => {
+      if (settled) return;
+      settled = true;
+      if (readComments(ydoc)) {
+        setError(null);
+        setIsLoading(false);
+      }
+    };
+
+    commentsMap.observe(handleMapChange);
+
+    const alreadySynced = Boolean(
+      provider?.synced || persistence?.synced || (!provider && !persistence)
+    );
+
+    if (alreadySynced) {
+      const syncTimer = setTimeout(finishLoading, 0);
+      return () => {
+        clearTimeout(syncTimer);
+        commentsMap.unobserve(handleMapChange);
+      };
+    }
+
+    const onProviderSync = (synced: boolean) => {
+      if (synced) {
+        finishLoading();
+      }
+    };
+
+    const onPersistenceSynced = () => {
+      finishLoading();
+    };
+
+    const onConnectionError = () => {
+      if (settled) return;
+      settled = true;
+      setError('Unable to connect to the comments server. Check your connection and try again.');
+      setIsLoading(false);
+    };
+
+    provider?.on('sync', onProviderSync);
+    provider?.on('connection-error', onConnectionError);
+    persistence?.on('synced', onPersistenceSynced);
+
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setError('Timed out while loading comments. Please try again.');
+      setIsLoading(false);
+    }, SYNC_TIMEOUT_MS);
+
+    return () => {
+      clearTimeout(timeout);
+      commentsMap.unobserve(handleMapChange);
+      provider?.off('sync', onProviderSync);
+      provider?.off('connection-error', onConnectionError);
+      persistence?.off('synced', onPersistenceSynced);
+    };
+  }, [ydoc, provider, persistence, retryCount, readComments]);
+
+  const effectiveError =
+    error ??
+    (syncStatus === 'disconnected' && isLoading && !provider?.synced && !persistence?.synced
+      ? 'Unable to connect to the comments server. Check your connection and try again.'
+      : null);
+  const effectiveLoading = isLoading && !effectiveError;
+
+  const handleRetry = () => {
+    setError(null);
+    setIsLoading(true);
+    if (provider && !provider.wsconnected) {
+      provider.connect();
+    }
+    setRetryCount((count) => count + 1);
+  };
 
   const resolveComment = (id: string) => {
+    if (!ydoc) return;
+    const commentsMap = ydoc.getMap<Comment>('comments');
     const comment = commentsMap.get(id);
     if (comment) {
       commentsMap.set(id, { ...comment, resolved: true });
@@ -55,6 +180,8 @@ export const CommentsSidebar = ({ ydoc, editor, onClose, currentUserId }: Commen
   };
 
   const deleteComment = (id: string) => {
+    if (!ydoc) return;
+    const commentsMap = ydoc.getMap<Comment>('comments');
     commentsMap.delete(id);
     // Remove mark from editor
     if (editor) {
@@ -64,13 +191,13 @@ export const CommentsSidebar = ({ ydoc, editor, onClose, currentUserId }: Commen
   };
 
   const scrollToComment = (comment: Comment) => {
-    if (!editor) return;
+    if (!editor || !ydoc) return;
 
     try {
       const from = Y.createAbsolutePositionFromRelativePosition(
         Y.decodeRelativePosition(comment.from),
         ydoc
-      ) as any;
+      ) as { pos: number } | null;
       if (from && editor && editor.view) {
         editor.chain().focus().setTextSelection(from.pos).scrollIntoView().run();
       }
@@ -88,12 +215,15 @@ export const CommentsSidebar = ({ ydoc, editor, onClose, currentUserId }: Commen
         <div className="flex items-center gap-2">
           <MessageCircle className="w-4 h-4 text-indigo-600" />
           <h2 className="font-bold text-slate-900 tracking-tight">Comments</h2>
-          <span className="bg-indigo-100 text-indigo-600 text-[10px] font-black px-2 py-0.5 rounded-full">
-            {activeComments.length}
-          </span>
+          {!effectiveLoading && !effectiveError && (
+            <span className="bg-indigo-100 text-indigo-600 text-[10px] font-black px-2 py-0.5 rounded-full">
+              {activeComments.length}
+            </span>
+          )}
         </div>
         <button
           onClick={onClose}
+          aria-label="Close comments sidebar"
           className="w-8 h-8 rounded-lg hover:bg-slate-200 transition-colors flex items-center justify-center text-slate-400"
         >
           <X className="w-4 h-4" />
@@ -101,18 +231,75 @@ export const CommentsSidebar = ({ ydoc, editor, onClose, currentUserId }: Commen
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-        {activeComments.length === 0 && resolvedComments.length === 0 ? (
+        {effectiveLoading ? (
+          <div role="status" aria-live="polite" className="space-y-4 py-6">
+            <div className="flex flex-col items-center justify-center text-center px-4">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mb-3 text-indigo-600">
+                <Loader2 className="w-5 h-5 animate-spin" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 mb-1">Loading comments...</h3>
+              <p className="text-xs text-slate-500 font-medium">Syncing document comments.</p>
+            </div>
+            <div className="space-y-3 pt-2" aria-hidden="true">
+              {[0, 1].map((item) => (
+                <div
+                  key={item}
+                  className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm animate-pulse space-y-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-slate-200" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-2.5 w-24 bg-slate-200 rounded" />
+                      <div className="h-2 w-16 bg-slate-100 rounded" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2.5 w-full bg-slate-100 rounded" />
+                    <div className="h-2.5 w-3/4 bg-slate-100 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : effectiveError ? (
+          <div
+            role="alert"
+            className="bg-rose-50/70 border border-rose-200/80 rounded-2xl p-6 text-center my-8"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-white border border-rose-100 shadow-sm flex items-center justify-center mx-auto mb-3 text-rose-500">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-900 mb-1">Couldn&apos;t load comments</h3>
+            <p className="text-xs text-rose-700/90 leading-relaxed font-medium mb-4">
+              {effectiveError}
+            </p>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100/60 transition-colors shadow-sm"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Try again
+            </button>
+          </div>
+        ) : activeComments.length === 0 && resolvedComments.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center px-6">
             <div className="w-16 h-16 rounded-2xl bg-white border border-slate-100 shadow-sm flex items-center justify-center mb-4 text-slate-300">
               <MessageSquare className="w-8 h-8" />
             </div>
             <h3 className="text-slate-900 font-bold mb-1">No comments yet</h3>
             <p className="text-slate-500 text-xs leading-relaxed font-medium">
-              Select text and use the "/" command or toolbar to add a note or feedback.
+              Select text in the document and use the comment toolbar button or type /comment to leave feedback.
             </p>
           </div>
         ) : (
           <>
+            {activeComments.length === 0 && resolvedComments.length > 0 && (
+              <p className="text-xs text-slate-500 font-medium text-center pt-2">
+                All comments resolved
+              </p>
+            )}
+
             {activeComments.map((comment) => (
               <CommentItem 
                 key={comment.id} 

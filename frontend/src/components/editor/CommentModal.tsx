@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, MessageSquare, Send, Loader2 } from 'lucide-react';
+import { X, MessageSquare, Send } from 'lucide-react';
 
 interface CommentModalProps {
   isOpen: boolean;
