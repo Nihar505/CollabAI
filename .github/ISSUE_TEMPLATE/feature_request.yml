@@ -1,0 +1,57 @@
+name: Feature request
+description: Suggest an improvement or new capability for CollabAI.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. For large changes, discuss the idea with maintainers before starting implementation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What problem would this feature solve? Who would benefit?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or experience you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any alternative solutions or workarounds.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Project area
+      options:
+        - Frontend / UI
+        - Backend / API
+        - Authentication and permissions
+        - Editor experience
+        - Real-time collaboration
+        - AI features
+        - Database
+        - Documentation
+        - Developer experience
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable outcomes that would make this feature complete.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
