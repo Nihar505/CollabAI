@@ -778,6 +778,7 @@ export default function DocumentPage() {
         {/* Comments Sidebar */}
         {showComments && (
           <CommentsSidebar
+            key={docId}
             ydoc={collaboration?.ydoc ?? null}
             provider={collaboration?.provider ?? null}
             persistence={collaboration?.persistence ?? null}

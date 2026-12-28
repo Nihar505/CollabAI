@@ -97,13 +97,23 @@ export const CommentsSidebar = ({
       }
     };
 
+    const finishIfReadyFromLocal = () => {
+      if (settled) return;
+      if (commentsMap.size > 0 || !provider || provider.synced) {
+        finishLoading();
+      } else {
+        readComments(ydoc);
+      }
+    };
+
     commentsMap.observe(handleMapChange);
 
-    const alreadySynced = Boolean(
-      provider?.synced || persistence?.synced || (!provider && !persistence)
+    const serverSynced = Boolean(provider?.synced || (!provider && !persistence));
+    const localSyncedWithData = Boolean(
+      persistence?.synced && (commentsMap.size > 0 || !provider)
     );
 
-    if (alreadySynced) {
+    if (serverSynced || localSyncedWithData) {
       const syncTimer = setTimeout(finishLoading, 0);
       return () => {
         clearTimeout(syncTimer);
@@ -118,7 +128,7 @@ export const CommentsSidebar = ({
     };
 
     const onPersistenceSynced = () => {
-      finishLoading();
+      finishIfReadyFromLocal();
     };
 
     const onConnectionError = () => {
@@ -150,7 +160,7 @@ export const CommentsSidebar = ({
 
   const effectiveError =
     error ??
-    (syncStatus === 'disconnected' && isLoading && !provider?.synced && !persistence?.synced
+    (syncStatus === 'disconnected' && isLoading && !provider?.synced && comments.length === 0
       ? 'Unable to connect to the comments server. Check your connection and try again.'
       : null);
   const effectiveLoading = isLoading && !effectiveError;
